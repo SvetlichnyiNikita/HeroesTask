@@ -13,20 +13,26 @@ public class SuitableForAttackUnitsFinderImpl implements SuitableForAttackUnitsF
     @Override
     public List<Unit> getSuitableUnits(List<List<Unit>> unitsByRow, boolean isLeftArmyTarget) {
         List<Unit> suitable = new ArrayList<>();
-        int direction = isLeftArmyTarget ? -1 : 1;
+        int direction = isLeftArmyTarget ? 1 : -1;
+        Set<Cell> occupied = new HashSet<>();
         for (List<Unit> row : unitsByRow) {
-            Set<Integer> occupied = new HashSet<>();
             for (Unit unit : row) {
                 if (unit.isAlive()) {
-                    occupied.add(unit.getyCoordinate());
+                    occupied.add(new Cell(unit.getxCoordinate(), unit.getyCoordinate()));
                 }
             }
+        }
+        for (List<Unit> row : unitsByRow) {
             for (Unit unit : row) {
-                if (unit.isAlive() && !occupied.contains(unit.getyCoordinate() + direction)) {
+                Cell neighbour = new Cell(unit.getxCoordinate() + direction, unit.getyCoordinate());
+                if (unit.isAlive() && !occupied.contains(neighbour)) {
                     suitable.add(unit);
                 }
             }
         }
         return suitable;
+    }
+
+    private record Cell(int x, int y) {
     }
 }

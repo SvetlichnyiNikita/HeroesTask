@@ -72,20 +72,29 @@ class SimulateBattleImplTest {
     }
 
     @Test
-    void handlesSimultaneousDeaths() throws InterruptedException {
-        Unit player = unit("player", 1, 2);
-        Unit computer = unit("computer", 1, 1);
-        program(player, () -> {
-            hit(player, 1);
-            return hit(computer, 1);
-        });
-        program(computer, () -> fail("Бой уже закончился"));
+    void severalUnitsDieOnBothSidesDuringTheSameRound() throws InterruptedException {
+        Unit p1 = unit("p1", 10, 10);
+        Unit p2 = unit("p2", 2, 6);
+        Unit p3 = unit("p3", 10, 4);
+        Unit c1 = unit("c1", 2, 9);
+        Unit c2 = unit("c2", 2, 7);
+        Unit c3 = unit("c3", 2, 3);
+        program(p1, () -> hit(c1.isAlive() ? c1 : c2, 2));
+        program(p2, () -> fail("Погибший юнит не должен ходить"));
+        program(p3, () -> hit(c3, 2));
+        program(c1, () -> fail("Погибший юнит не должен ходить"));
+        program(c2, () -> hit(p2, 2));
+        program(c3, () -> fail("Погибший юнит не должен ходить"));
 
-        simulator.simulate(army(player), army(computer));
+        simulator.simulate(army(p1, p2, p3), army(c1, c2, c3));
 
-        assertEquals(List.of("player"), turns);
-        assertFalse(player.isAlive());
-        assertFalse(computer.isAlive());
+        assertEquals(List.of("p1", "c2", "p3", "p1"), turns);
+        assertFalse(p2.isAlive());
+        assertFalse(c1.isAlive());
+        assertFalse(c2.isAlive());
+        assertFalse(c3.isAlive());
+        assertEquals(10, p1.getHealth());
+        assertEquals(10, p3.getHealth());
     }
 
     @Test
@@ -157,6 +166,27 @@ class SimulateBattleImplTest {
     }
 
     @Test
+    void largeArmiesCanFightForSeveralRounds() {
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            List<Unit> players = new ArrayList<>();
+            List<Unit> computers = new ArrayList<>();
+            for (int i = 0; i < 300; i++) {
+                players.add(unit("p" + i, 20, 1));
+                computers.add(unit("c" + i, 20, 1));
+            }
+            Queue<Unit> playerTargets = new ArrayDeque<>(computers);
+            Queue<Unit> computerTargets = new ArrayDeque<>(players);
+            players.forEach(unit -> program(unit, () -> hitFirstTarget(playerTargets)));
+            computers.forEach(unit -> program(unit, () -> hitFirstTarget(computerTargets)));
+
+            simulator.simulate(new Army(players), new Army(computers));
+
+            assertTrue(turns.size() >= 6000);
+            assertTrue(playerTargets.isEmpty() || computerTargets.isEmpty());
+        });
+    }
+
+    @Test
     void worksWithActualGameProgramsAndPathFinder() throws InterruptedException {
         Unit player = unit("player", 20, 5);
         Unit computer = unit("computer", 15, 3);
@@ -201,6 +231,14 @@ class SimulateBattleImplTest {
         target.setHealth(target.getHealth() - damage);
         if (target.getHealth() <= 0) {
             target.setAlive(false);
+        }
+        return target;
+    }
+
+    private Unit hitFirstTarget(Queue<Unit> targets) {
+        Unit target = hit(targets.element(), 1);
+        if (!target.isAlive()) {
+            targets.remove();
         }
         return target;
     }
